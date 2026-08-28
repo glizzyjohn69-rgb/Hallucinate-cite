@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>$HALLUCINATE — A Study in Confident Wrongness</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='100' cy='100' r='98' fill='%23f2efe6'/%3E%3Ccircle cx='100' cy='100' r='90' fill='none' stroke='%231c1a15' stroke-width='4'/%3E%3Ctext x='100' y='128' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='90' fill='%231c1a15'%3EH%3C/text%3E%3Ccircle cx='150' cy='55' r='18' fill='%23f4e04d' stroke='%231c1a15' stroke-width='2'/%3E%3Ctext x='150' y='63' text-anchor='middle' font-family='monospace' font-weight='700' font-size='22' fill='%23b8342c'%3E*%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500;600;700&family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f2efe6;
+    --paper-dim: #e9e4d6;
+    --ink: #1c1a15;
+    --ink-soft: #4a4638;
+    --redact: #17150f;
+    --highlight: #f4e04d;
+    --red-pen: #b8342c;
+    --green-ok: #3c6e47;
+    --line: #cdc6b1;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--paper-dim); color: var(--ink); font-family: 'Newsreader', Georgia, serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--highlight); color: var(--ink); }
+  .sheet { max-width: 780px; margin: 0 auto; background: var(--paper); min-height: 100vh; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .pen { font-family: 'Caveat', cursive; color: var(--red-pen); }
+
+  /* nav */
+  nav.toc {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--paper); border-bottom: 1px solid var(--line);
+    padding: 12px 40px; display: flex; gap: 18px; overflow-x: auto;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em;
+  }
+  nav.toc a { color: var(--ink-soft); text-decoration: none; white-space: nowrap; }
+  nav.toc a:hover { color: var(--red-pen); }
+
+  header.masthead {
+    padding: 22px 40px 16px; border-bottom: 3px double var(--ink);
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft);
+  }
+
+  .hero { padding: 52px 40px 36px; position: relative; }
+  .kicker { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red-pen); margin-bottom: 18px; }
+  h1.title { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.01em; margin-bottom: 6px; }
+  .subtitle { font-size: 1.1rem; font-style: italic; color: var(--ink-soft); max-width: 48ch; margin-top: 14px; }
+  .authors { margin-top: 26px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); line-height: 1.7; }
+  .stamp {
+    position: absolute; top: 54px; right: 36px; border: 3px solid var(--red-pen); color: var(--red-pen);
+    font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.08em;
+    padding: 8px 12px; transform: rotate(8deg); opacity: 0.85; text-align: center; line-height: 1.5;
+  }
+  .stamp small { display: block; font-size: 9px; font-weight: 500; opacity: 0.8; }
+  .cta-row { margin-top: 32px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    font-family: 'JetBrains Mono', monospace; font-size: 13px; letter-spacing: 0.03em; padding: 13px 22px;
+    border: 2px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px; transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-primary { background: var(--ink); color: var(--paper); }
+  .btn-primary:hover { background: var(--redact); }
+  .btn-highlight { background: var(--highlight); border-color: var(--ink); }
+
+  .stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); margin-top: 34px; border: 1px solid var(--line); }
+  .stat-cell { background: var(--paper); padding: 16px 14px; }
+  .stat-num { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.3rem; }
+  .stat-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); margin-top: 4px; }
+
+  .logo-mark { width: 30px; height: 30px; flex-shrink: 0; }
+  .brand-lockup { display: flex; align-items: center; gap: 10px; }
+  .brand-lockup span { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; color: var(--ink); text-transform: none; }
+
+  /* generator counter */
+  .gen-counter { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); margin-top: 10px; }
+  .gen-counter b { color: var(--red-pen); }
+
+  /* vote widget */
+  .vote-widget { margin-top: 22px; border: 1px solid var(--ink); background: var(--paper-dim); padding: 22px; }
+  .vote-question { font-family: 'JetBrains Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); margin-bottom: 14px; }
+  .vote-bar-track { height: 26px; width: 100%; background: #d8d2c0; border: 1px solid var(--ink); overflow: hidden; display: flex; }
+  .vote-bar-fill { height: 100%; background: var(--red-pen); transition: width 0.4s ease; }
+  .vote-bar-fill.approve { background: var(--green-ok); }
+  .vote-labels { display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); margin-top: 6px; }
+  .vote-btns { display: flex; gap: 10px; margin-top: 16px; }
+  .vote-btn { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 11px; border: 2px solid var(--ink); background: var(--paper); cursor: pointer; letter-spacing: 0.03em; transition: transform 0.1s ease; }
+  .vote-btn:hover { transform: translateY(-1px); }
+  .vote-btn.reject:hover { background: var(--red-pen); color: var(--paper); border-color: var(--red-pen); }
+  .vote-btn.approve:hover { background: var(--green-ok); color: var(--paper); border-color: var(--green-ok); }
+  .vote-count { text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); margin-top: 10px; }
+
+  /* confidence slider */
+  .slider-widget { margin-top: 22px; }
+  .slider-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+  input[type="range"] { flex: 1; accent-color: var(--red-pen); height: 4px; cursor: pointer; }
+  .slider-readout { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.1rem; color: var(--red-pen); width: 56px; text-align: right; }
+  .slider-caption { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); margin-top: 12px; min-height: 18px; }
+
+  section { padding: 44px 40px; border-bottom: 1px solid var(--line); }
+  .section-label { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--red-pen); margin-bottom: 14px; }
+  h2 { font-size: 1.6rem; font-weight: 600; margin-bottom: 18px; letter-spacing: -0.01em; }
+  p { color: var(--ink-soft); margin-bottom: 14px; max-width: 62ch; }
+  p:last-child { margin-bottom: 0; }
+
+  .generator { background: var(--paper-dim); border: 1px solid var(--ink); padding: 26px; margin-top: 18px; }
+  .generator-output { font-family: 'JetBrains Mono', monospace; font-size: 0.95rem; min-height: 80px; display: flex; flex-direction: column; justify-content: center; gap: 8px; border-bottom: 1px dashed var(--line); padding-bottom: 16px; margin-bottom: 16px; }
+  .generator-confidence { font-size: 0.8rem; color: var(--red-pen); }
+  .footnote-mark { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; vertical-align: super; }
+
+  table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-top: 14px; }
+  th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--line); }
+  th { text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; color: var(--ink-soft); border-bottom: 2px solid var(--ink); }
+  td.num { text-align: right; }
+
+  .review { display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px dashed var(--line); }
+  .review:last-child { border-bottom: none; }
+  .review-num { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-soft); padding-top: 4px; flex-shrink: 0; width: 24px; }
+  .review-body p.pen-note { font-family: 'Caveat', cursive; color: var(--red-pen); font-size: 1.2rem; line-height: 1.3; margin-top: 5px; }
+  .status-tag { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px; margin-left: 8px; }
+  .status-open { background: var(--highlight); }
+  .status-closed { background: #d8d2c0; color: var(--ink-soft); }
+
+  .roadmap-item { display: flex; gap: 18px; padding: 16px 0; border-bottom: 1px dashed var(--line); }
+  .roadmap-item:last-child { border-bottom: none; }
+  .roadmap-phase { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--red-pen); flex-shrink: 0; width: 90px; padding-top: 2px; }
+  .roadmap-item h3 { font-size: 1rem; font-weight: 600; margin-bottom: 4px; font-family: 'Newsreader', serif; }
+  .roadmap-item p { font-size: 0.92rem; }
+
+  .steps { margin-top: 18px; }
+  .step { display: flex; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+  .step:last-child { border-bottom: none; }
+  .step-num { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.1rem; color: var(--red-pen); flex-shrink: 0; width: 28px; }
+  .step h3 { font-size: 1rem; font-weight: 600; margin-bottom: 4px; font-family: 'Newsreader', serif; }
+  .step p { font-size: 0.92rem; }
+
+  .faq-item { border-bottom: 1px solid var(--line); }
+  .faq-item:last-child { border-bottom: none; }
+  .faq-q { width: 100%; text-align: left; background: none; border: none; cursor: pointer; padding: 16px 0; display: flex; justify-content: space-between; align-items: center; font-family: 'Newsreader', serif; font-size: 1.02rem; font-weight: 600; color: var(--ink); gap: 12px; }
+  .faq-q .plus { font-family: 'JetBrains Mono', monospace; color: var(--red-pen); font-size: 1.1rem; flex-shrink: 0; transition: transform 0.2s ease; }
+  .faq-item.open .faq-q .plus { transform: rotate(45deg); }
+  .faq-a { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }
+  .faq-item.open .faq-a { max-height: 240px; }
+  .faq-a p { padding-bottom: 16px; font-size: 0.94rem; }
+
+  .biblio-item { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink-soft); padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .biblio-item:last-child { border-bottom: none; }
+  .biblio-item .broken { color: var(--red-pen); }
+
+  .rejection-card { border-left: 3px solid var(--red-pen); padding: 12px 0 12px 16px; margin-top: 16px; }
+  .rejection-journal { font-family: 'JetBrains Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--red-pen); margin-bottom: 6px; }
+  .rejection-quote { font-style: italic; color: var(--ink); }
+
+  .ca-box { display: flex; align-items: center; gap: 10px; background: var(--paper-dim); border: 1px dashed var(--ink-soft); padding: 14px 16px; font-family: 'JetBrains Mono', monospace; font-size: 13px; flex-wrap: wrap; margin-top: 8px; }
+  .ca-box .addr { flex: 1; min-width: 200px; color: var(--ink-soft); word-break: break-all; }
+  .copy-btn { font-family: 'JetBrains Mono', monospace; font-size: 11px; background: var(--ink); color: var(--paper); border: none; padding: 8px 12px; cursor: pointer; letter-spacing: 0.04em; text-transform: uppercase; }
+  .copy-btn:hover { background: var(--redact); }
+  .social-row { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  .social-link { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--ink-soft); padding-bottom: 1px; }
+  .social-link:hover { color: var(--red-pen); border-color: var(--red-pen); }
+
+  footer { padding: 32px 40px 44px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); line-height: 1.8; }
+  footer .disclaimer { max-width: 62ch; margin-top: 10px; opacity: 0.75; }
+
+  @media (max-width: 600px) {
+    header.masthead, .hero, section, footer, nav.toc { padding-left: 22px; padding-right: 22px; }
+    .stamp { position: static; display: inline-flex; flex-direction: column; margin-top: 24px; transform: rotate(-2deg); }
+    .hero { padding-top: 36px; }
+    .stats-strip { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--red-pen); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="brand-lockup">
+      <svg class="logo-mark" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hallucinate seal logo">
+        <defs><path id="ringPathSmall" d="M 100,100 m -78,0 a 78,78 0 1,1 156,0 a 78,78 0 1,1 -156,0" /></defs>
+        <circle cx="100" cy="100" r="98" fill="var(--paper)"/>
+        <circle cx="100" cy="100" r="90" fill="none" stroke="var(--ink)" stroke-width="2"/>
+        <circle cx="100" cy="100" r="83" fill="none" stroke="var(--ink)" stroke-width="1" stroke-dasharray="1 4"/>
+        <text font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" letter-spacing="2.5" fill="var(--ink)">
+          <textPath href="#ringPathSmall" startOffset="2%">JOURNAL OF APPLIED DELUSION</textPath>
+        </text>
+        <text font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" letter-spacing="2.5" fill="var(--red-pen)">
+          <textPath href="#ringPathSmall" startOffset="52%">EST. 2026 • REJECTED •</textPath>
+        </text>
+        <circle cx="100" cy="100" r="58" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+        <text x="100" y="122" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="80" fill="var(--ink)">H</text>
+        <g transform="translate(140,58)">
+          <circle r="15" fill="var(--highlight)" stroke="var(--ink)" stroke-width="1.5"/>
+          <text x="0" y="6" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="700" font-size="18" fill="var(--red-pen)">*</text>
+        </g>
+      </svg>
+      <span>Journal of Applied Delusion</span>
+    </div>
+    <div>Submitted Aug 2026 &nbsp;·&nbsp; Not Peer Reviewed</div>
+  </header>
+
+  <nav class="toc">
+    <a href="#abstract">Abstract</a>
+    <a href="#lore">Origin</a>
+    <a href="#generator">Generator</a>
+    <a href="#tokenomics">Tokenomics</a>
+    <a href="#roadmap">Roadmap</a>
+    <a href="#review">Reviews</a>
+    <a href="#biblio">Citations</a>
+    <a href="#faq">FAQ</a>
+    <a href="#buy">Buy</a>
+  </nav>
+
+  <div class="hero">
+    <div class="stamp">PEER REVIEW<br><small>STATUS: REJECTED</small><br><small>(we printed it anyway)</small></div>
+    <div class="kicker">Working Paper No. 001</div>
+    <h1 class="title">$HALLUCINATE<br><span style="font-weight:400; font-style:italic; font-size:0.55em;">A Study in Confident Wrongness</span></h1>
+    <p class="subtitle">A coin that generates plausible-sounding facts with total conviction and zero supporting evidence. So does everything else on this website.</p>
+    <div class="authors">Ticker: $HALLUCINATE &nbsp;·&nbsp; Chain: Solana &nbsp;·&nbsp; Launch: Pump.fun &nbsp;·&nbsp; Peer reviewers: none, they all quit</div>
+    <div class="cta-row">
+      <a href="#buy" class="btn btn-primary">Read Methodology ↓</a>
+      <a href="#" class="btn btn-highlight" data-social="pumpfun">View on Pump.fun</a>
+    </div>
+    <div class="stats-strip" id="statsStrip"></div>
+  </div>
+
+  <section id="abstract">
+    <div class="section-label">§1 — Abstract</div>
+    <h2>What this actually is</h2>
+    <p>$HALLUCINATE is a memecoin. It has no product, no utility, no roadmap that will make you money, and no team with credentials you should verify because none are claimed. The joke is the point: it's a coin about confidently making things up, made by people who are not making anything up about what it is.</p>
+    <p>If a version of this page ever tells you otherwise — implies a partnership, a listing, an audit, an "insider" — assume that page is lying and this one, the original, is not.</p>
+  </section>
+
+  <section id="lore">
+    <div class="section-label">§1a — Origin Myth</div>
+    <h2>How the paper came to exist</h2>
+    <p>The manuscript was first submitted, anonymously, by an author credited only as <strong>"The Confabulator."</strong> No institution, no ORCID, no return address. Just a PDF and a note that read: <em>"Reviewed by nobody. Believed by somebody. Publish it anyway."</em></p>
+    <p>It was rejected by three journals in eleven days. Each rejection is preserved below, verbatim, because even the takedowns felt worth citing.</p>
+    <div id="rejectionList"></div>
+    <p style="margin-top:20px;">Nobody has confirmed who The Confabulator is. Theories circulate: a bored quant, a language model that got too comfortable, a group chat with delusions of peer review. The paper doesn't answer this. It just keeps getting cited by people who never read it — which, considering the subject matter, tracks.</p>
+  </section>
+
+  <section id="generator">
+    <div class="section-label">§2 — Live Instrument</div>
+    <h2>The Hallucination Generator</h2>
+    <p>Click to generate a new finding. Confidence intervals are decorative.</p>
+    <div class="generator">
+      <div class="generator-output" id="genOutput">
+        <div id="genText">Press generate to produce your first peer-unreviewed finding.</div>
+        <div class="generator-confidence" id="genConf"></div>
+      </div>
+      <button class="btn btn-primary" id="genBtn" type="button">Generate Finding</button>
+      <div class="gen-counter">Findings generated this session: <b id="genCount">0</b></div>
+    </div>
+
+    <div class="slider-widget">
+      <div class="section-label" style="margin-top:26px;">§2a — Calibration Instrument</div>
+      <p>Drag to set how confident you'd like this paper to sound. The underlying facts do not change.</p>
+      <div class="slider-row">
+        <input type="range" min="0" max="100" value="50" id="confSlider" aria-label="Confidence level">
+        <div class="slider-readout" id="confReadout">50%</div>
+      </div>
+      <div class="slider-caption" id="confCaption"></div>
+    </div>
+
+    <div class="vote-widget">
+      <div class="vote-question">Cast your vote — should this paper be published?</div>
+      <div class="vote-bar-track">
+        <div class="vote-bar-fill approve" id="voteApproveBar" style="width:18%"></div>
+        <div class="vote-bar-fill" id="voteRejectBar" style="width:82%"></div>
+      </div>
+      <div class="vote-labels"><span id="voteApprovePct">18% Approve</span><span id="voteRejectPct">82% Reject</span></div>
+      <div class="vote-btns">
+        <button class="vote-btn approve" id="voteApproveBtn" type="button">Approve</button>
+        <button class="vote-btn reject" id="voteRejectBtn" type="button">Reject</button>
+      </div>
+      <div class="vote-count" id="voteTotal">14 votes cast</div>
+    </div>
+  </section>
+
+  <section id="tokenomics">
+    <div class="section-label">§3 — Data</div>
+    <h2>Tokenomics</h2>
+    <p>Standard fair-launch structure via Pump.fun's bonding curve. No presale, no team allocation, no vesting cliffs to trust.</p>
+    <table id="tokenTable"></table>
+  </section>
+
+  <section id="roadmap">
+    <div class="section-label">§4 — Projected Timeline</div>
+    <h2>Roadmap (unreviewed)</h2>
+    <p>Presented with the same confidence as everything else here — which is to say, some.</p>
+    <div id="roadmapList"></div>
+  </section>
+
+  <section id="review">
+    <div class="section-label">§5 — Reviewer Comments</div>
+    <h2>Peer review (rejected, printed anyway)</h2>
+    <div id="reviewList"></div>
+  </section>
+
+  <section id="biblio">
+    <div class="section-label">§6 — Works Cited</div>
+    <h2>Bibliography</h2>
+    <p>Every source below was checked. None of them checked out.</p>
+    <div id="biblioList"></div>
+  </section>
+
+  <section id="faq">
+    <div class="section-label">§7 — Appendix</div>
+    <h2>Frequently asked questions</h2>
+    <div id="faqList"></div>
+  </section>
+
+  <section id="buy">
+    <div class="section-label">§8 — Methodology</div>
+    <h2>How to acquire a sample</h2>
+    <div class="steps" id="stepsList"></div>
+
+    <div class="ca-box">
+      <span class="addr mono" id="caText">CONTRACT ADDRESS — pending launch</span>
+      <button class="copy-btn" id="copyBtn" type="button">Copy</button>
+    </div>
+
+    <div class="social-row">
+      <a href="#" class="social-link" data-social="x">X / Twitter →</a>
+      <a href="#" class="social-link" data-social="telegram">Telegram →</a>
+      <a href="#" class="social-link" data-social="pumpfun2">Pump.fun →</a>
+    </div>
+  </section>
+
+  <footer>
+    <div>$HALLUCINATE — Journal of Applied Delusion, Vol. 1</div>
+    <p class="disclaimer">This is a memecoin with no intrinsic value or expectation of financial return. It is not affiliated with any AI lab, research institution, or peer-reviewed journal, living or fictional. Nothing on this page is investment advice. Crypto assets are highly volatile — only spend what you can lose. Do your own research and verify the contract address independently before transacting.</p>
+  </footer>
+
+</div>
+
+<script>
+  // ---------- content data (edit here, not in the HTML) ----------
+
+  const STATS = [
+    ["0%", "Team allocation"],
+    ["100%", "Fair launch"],
+    ["94.7%", "Confidence (fabricated)"],
+    ["1", "Peer reviewer remaining"]
+  ];
+
+  const TOKEN_ROWS = [
+    ["Total supply", "1,000,000,000"],
+    ["Team allocation", "0%"],
+    ["Launch mechanism", "Fair bonding curve"],
+    ["Liquidity", "Auto @ migration"],
+    ["Buy / sell tax", "0% / 0%"],
+    ["Confidence in these numbers", "94.7%¹"]
+  ];
+
+  const ROADMAP = [
+    ["Phase 0", "The bit begins", "Launch on Pump.fun. No presale. Site goes live. First hallucination generated."],
+    ["Phase 1", "Confident nonsense", "Community starts producing its own fabricated citations, stats, and memes. Best ones get pinned."],
+    ["Phase 2", "Peer review, again", "We resubmit the paper. It gets rejected again. We print it again."],
+    ["Phase 3", "Whatever happens", "No promises about listings, partnerships, or price. This phase is intentionally undefined."]
+  ];
+
+  const REVIEWS = [
+    ["R1", "Where is the utility?", "open", "there isn't one. that's the paper."],
+    ["R2", "Team credentials not disclosed.", "closed", "correct — we made none up. see §1."],
+    ["R3", "Roadmap lacks concrete milestones.", "open", "the roadmap is: people either find this funny or they don't."],
+    ["R4", "Sample size of citations is suspiciously small.", "open", "sample size of zero, actually."]
+  ];
+
+  const REJECTIONS = [
+    ["Proceedings of Vibes-Based Research", "\"We admire the confidence. We do not admire the sourcing. Also, footnote 3 cites itself. Rejected.\""],
+    ["Quarterly Journal of Things We Made Up", "\"This is either genius or a group chat screenshot with extra steps. Our reviewers could not agree which. Rejected, with respect.\""],
+    ["Annals of Applied Guessing", "\"The data does not exist. The confidence intervals do not exist. The paper, somehow, does. We're publishing it as a coin instead.\""]
+  ];
+
+  const BIBLIOGRAPHY = [
+    "Anonymous. (2026). \"Confident Assertions and Their Discontents.\" Journal of Applied Delusion. [link broken]",
+    "Unknown Author. (n.d.). \"Why the Line Goes Up Sometimes.\" Unpublished manuscript.",
+    "Internal Memo. (2026). \"It's Probably Fine.\" Circulated internally, cited externally.",
+    "Group Chat Consensus. (2026). \"Peer Review via Group Chat: A Framework.\" Never submitted anywhere.",
+    "Self, C. (2026). \"Citing Myself for Credibility.\" Self-published."
+  ];
+
+  const FAQS = [
+    ["Is this a real research paper?", "No. It's a memecoin styled like one. Nothing on this page is a genuine academic claim."],
+    ["Does $HALLUCINATE do anything?", "It exists on the Solana blockchain and can be bought or sold. That's the whole feature set."],
+    ["Is there a team behind this?", "We haven't claimed any credentials, partnerships, or backers, and you shouldn't assume any exist unless independently verified."],
+    ["Should I invest money I can't afford to lose?", "No. This is a highly speculative, high-risk asset. Treat it accordingly."],
+    ["How do I know the contract address is real?", "Always cross-check it against the official socials linked on this page before buying — fake CAs circulate constantly."]
+  ];
+
+  const BUY_STEPS = [
+    ["Get a Solana wallet", "Phantom or Solflare both work. Fund it with SOL from an exchange."],
+    ["Open the Pump.fun page", "Use the link below or paste the contract address into your wallet's swap screen."],
+    ["Verify the contract address", "Always double-check the CA against the official socials before buying. Fakes circulate fast."],
+    ["Swap", "Set your slippage, confirm, and you're holding a peer-unreviewed asset."]
+  ];
+
+  const FINDINGS = [
+    ["Studies show 87% of Solana wallets contain at least one regret.", "87.0% confidence"],
+    ["The average pump.fun coin has a half-life of 4.2 hours, give or take 4.2 hours.", "61.3% confidence"],
+    ["Diamond hands were first documented in a 2019 paper that does not exist.", "99.1% confidence"],
+    ["This token's roadmap was peer-reviewed by a group chat.", "72.8% confidence"],
+    ["According to an internal memo we just wrote, $HALLUCINATE is 'probably fine.'", "58.0% confidence"],
+    ["A recent (fabricated) survey found 9 out of 10 apes prefer confident nonsense over cautious honesty.", "90.0% confidence"],
+    ["Citation needed. Citation not found. Posted anyway.", "100% confidence"],
+    ["Chart analysis indicates the line goes up sometimes and down other times.", "100% confidence, 0% insight"],
+    ["Our whitepaper was reviewed by three anonymous experts who all happen to be the same person.", "64.4% confidence"],
+    ["Backtesting shows this sentence backtested well.", "N/A — recursive citation error"]
+  ];
+
+  // ---------- render helpers ----------
+
+  const el = (tag, cls, html) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  };
+
+  // stats strip
+  const statsStrip = document.getElementById('statsStrip');
+  STATS.forEach(([num, label]) => {
+    const cell = el('div', 'stat-cell');
+    cell.appendChild(el('div', 'stat-num mono', num));
+    cell.appendChild(el('div', 'stat-label', label));
+    statsStrip.appendChild(cell);
+  });
+
+  // tokenomics table
+  const table = document.getElementById('tokenTable');
+  const thead = el('thead');
+  thead.innerHTML = '<tr><th>Parameter</th><th class="num">Value</th></tr>';
+  table.appendChild(thead);
+  const tbody = el('tbody');
+  TOKEN_ROWS.forEach(([k, v]) => {
+    const tr = el('tr');
+    tr.innerHTML = `<td>${k}</td><td class="num">${v}</td>`;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  const footnote = el('p', '', '<span class="footnote-mark">1</span> Source: trust me.');
+  footnote.style.marginTop = '14px';
+  footnote.style.fontSize = '0.85rem';
+  document.getElementById('tokenomics').appendChild(footnote);
+
+  // roadmap
+  const roadmapList = document.getElementById('roadmapList');
+  ROADMAP.forEach(([phase, title, desc]) => {
+    const item = el('div', 'roadmap-item');
+    item.innerHTML = `<div class="roadmap-phase mono">${phase}</div><div><h3>${title}</h3><p>${desc}</p></div>`;
+    roadmapList.appendChild(item);
+  });
+
+  // reviews
+  const reviewList = document.getElementById('reviewList');
+  REVIEWS.forEach(([tag, comment, status, note]) => {
+    const item = el('div', 'review');
+    item.innerHTML = `
+      <div class="review-num mono">${tag}</div>
+      <div class="review-body">
+        <div>${comment} <span class="status-tag status-${status}">${status === 'open' ? 'unresolved' : 'by design'}</span></div>
+        <p class="pen-note">${note}</p>
+      </div>`;
+    reviewList.appendChild(item);
+  });
+
+  // rejection letters (lore)
+  const rejectionList = document.getElementById('rejectionList');
+  REJECTIONS.forEach(([journal, quote]) => {
+    const card = el('div', 'rejection-card');
+    card.innerHTML = `<div class="rejection-journal">${journal}</div><div class="rejection-quote">${quote}</div>`;
+    rejectionList.appendChild(card);
+  });
+
+  // bibliography
+  const biblioList = document.getElementById('biblioList');
+  BIBLIOGRAPHY.forEach(entry => {
+    biblioList.appendChild(el('div', 'biblio-item', entry));
+  });
+
+  // faq (accordion)
+  const faqList = document.getElementById('faqList');
+  FAQS.forEach(([q, a]) => {
+    const item = el('div', 'faq-item');
+    item.innerHTML = `
+      <button class="faq-q" type="button" aria-expanded="false">
+        <span>${q}</span><span class="plus mono">+</span>
+      </button>
+      <div class="faq-a"><p>${a}</p></div>`;
+    const btn = item.querySelector('.faq-q');
+    btn.addEventListener('click', () => {
+      const isOpen = item.classList.toggle('open');
+      btn.setAttribute('aria-expanded', String(isOpen));
+    });
+    faqList.appendChild(item);
+  });
+
+  // buy steps
+  const stepsList = document.getElementById('stepsList');
+  BUY_STEPS.forEach(([title, desc], i) => {
+    const step = el('div', 'step');
+    step.innerHTML = `<div class="step-num mono">0${i + 1}</div><div><h3>${title}</h3><p>${desc}</p></div>`;
+    stepsList.appendChild(step);
+  });
+
+  // generator
+  const genBtn = document.getElementById('genBtn');
+  const genText = document.getElementById('genText');
+  const genConf = document.getElementById('genConf');
+  const genCount = document.getElementById('genCount');
+  let lastIndex = -1;
+  let genTotal = 0;
+  genBtn.addEventListener('click', () => {
+    let i = Math.floor(Math.random() * FINDINGS.length);
+    if (i === lastIndex) i = (i + 1) % FINDINGS.length;
+    lastIndex = i;
+    genText.textContent = FINDINGS[i][0];
+    genConf.textContent = FINDINGS[i][1];
+    genTotal += 1;
+    genCount.textContent = genTotal;
+  });
+
+  // confidence slider
+  const CAPTIONS = [
+    [0, "Barely committing to the premise."],
+    [20, "Hedging, but publicly."],
+    [40, "Cautiously overstated."],
+    [60, "Comfortably beyond the evidence."],
+    [80, "Speaking with real authority about nothing."],
+    [95, "Absolute certainty, zero basis."]
+  ];
+  const confSlider = document.getElementById('confSlider');
+  const confReadout = document.getElementById('confReadout');
+  const confCaption = document.getElementById('confCaption');
+  const updateCaption = (val) => {
+    let text = CAPTIONS[0][1];
+    for (const [threshold, caption] of CAPTIONS) {
+      if (val >= threshold) text = caption;
+    }
+    confCaption.textContent = text;
+  };
+  confSlider.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    confReadout.textContent = val + '%';
+    updateCaption(val);
+  });
+  updateCaption(50);
+
+  // peer review vote (session-local tally, starts skewed toward reject)
+  let approveVotes = 2;
+  let rejectVotes = 12;
+  const voteApproveBar = document.getElementById('voteApproveBar');
+  const voteRejectBar = document.getElementById('voteRejectBar');
+  const voteApprovePct = document.getElementById('voteApprovePct');
+  const voteRejectPct = document.getElementById('voteRejectPct');
+  const voteTotal = document.getElementById('voteTotal');
+  const renderVotes = () => {
+    const total = approveVotes + rejectVotes;
+    const approvePct = Math.round((approveVotes / total) * 100);
+    const rejectPct = 100 - approvePct;
+    voteApproveBar.style.width = approvePct + '%';
+    voteRejectBar.style.width = rejectPct + '%';
+    voteApprovePct.textContent = approvePct + '% Approve';
+    voteRejectPct.textContent = rejectPct + '% Reject';
+    voteTotal.textContent = total + ' votes cast';
+  };
+  document.getElementById('voteApproveBtn').addEventListener('click', () => { approveVotes += 1; renderVotes(); });
+  document.getElementById('voteRejectBtn').addEventListener('click', () => { rejectVotes += 1; renderVotes(); });
+  renderVotes();
+
+  // copy CA
+  const copyBtn = document.getElementById('copyBtn');
+  const caText = document.getElementById('caText');
+  copyBtn.addEventListener('click', () => {
+    const text = caText.textContent.trim();
+    navigator.clipboard.writeText(text).then(() => {
+      const original = copyBtn.textContent;
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = original; }, 1500);
+    }).catch(() => {
+      copyBtn.textContent = 'Select manually';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+    });
+  });
+</script>
+
+</body>
+</html>
